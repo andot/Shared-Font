@@ -30,7 +30,7 @@ Layout notes (reverse-engineered, see patch_bcfnt_greek_cyrillic.py):
 
 Usage:
     python tools/rebuild_bcfnt_sorted.py in.bcfnt.gz --png UnifontExMono.png \
-        [-o out.gz] [--range 0xA0-0x192]
+        [-o out.gz] [--range 0xA0-0x192[,0x500-0x52F]]
 """
 
 import argparse
@@ -62,11 +62,14 @@ def main():
     ap.add_argument('input', help='path to the .bcfnt.gz font')
     ap.add_argument('--png', required=True, help='UnifontEX plane-sheet PNG')
     ap.add_argument('-o', '--output', help='output path (default: overwrite input)')
-    ap.add_argument('--range', default='0xA0-0x192', help='codepoint range to fill')
+    ap.add_argument('--range', default='0xA0-0x192',
+                    help='comma-separated codepoint ranges to fill, e.g. 0x180-0x24F,0x500-0x52F')
     args = ap.parse_args()
 
-    lo_s, _, hi_s = args.range.partition('-')
-    lo, hi = int(lo_s, 16), int(hi_s or lo_s, 16)
+    ranges = []
+    for part in args.range.split(','):
+        lo_s, _, hi_s = part.strip().partition('-')
+        ranges.append((int(lo_s, 16), int(hi_s or lo_s, 16)))
 
     with gzip.open(args.input, 'rb') as f:
         orig = bytearray(f.read())
@@ -80,13 +83,16 @@ def main():
     uni_cell = make_uni_cell_fn(args.png)
 
     missing = []
-    for cp in range(lo, hi + 1):
-        if cp in cp2idx:
-            continue
-        cell = uni_cell(cp)
-        bb = ink_bbox(cell) if cell else None
-        if bb is not None and (bb[2] - bb[0] + 1) <= 15:
-            missing.append((cp, cell, bb))
+    seen_cp = set()
+    for lo, hi in ranges:
+        for cp in range(lo, hi + 1):
+            if cp in cp2idx or cp in seen_cp:
+                continue
+            cell = uni_cell(cp)
+            bb = ink_bbox(cell) if cell else None
+            if bb is not None and (bb[2] - bb[0] + 1) <= 15:
+                missing.append((cp, cell, bb))
+                seen_cp.add(cp)
     print('adding %d codepoints from %s' % (len(missing), args.range))
 
     all_cps = sorted(list(cp2idx.keys()) + [cp for cp, _, _ in missing])
