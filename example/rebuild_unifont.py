@@ -626,28 +626,21 @@ def main():
         done = False
 
         # 1) hand-edited / hand-drawn PNG glyphs (manual dir first, then PUA dir).
-        #    Manual corrections are normally stored AS-IS at their drawn position
-        #    (halfwidth files were one-time-shifted to the left-aligned [0..7]
-        #    convention). The legacy centered-box branch below still box-maps any
-        #    unshifted file whose ink fits cols [4..11] (EAW not W/F) to cell
-        #    cols [0..7], so old hand-edits keep working. Nintendo PUA icons are
-        #    always stored exactly as drawn (hand-tuned).
+        #    EVERY PNG is stored AS-IS at its drawn position via place_full_grid --
+        #    no re-alignment of any kind. The halfwidth manual files were one-time
+        #    physically shifted to the left-aligned [0..7] convention (2026-12), and
+        #    the nintendo PUA icons are hand-tuned full-width; the legacy "centered
+        #    box" branch that used to re-map any file whose ink fit cols [4..11]
+        #    (EAW not W/F) into cell cols [0..7] has been REMOVED -- it wrongly
+        #    cropped narrow full-width glyphs (e.g. PUA icons like E013/E0C6-E0C9,
+        #    and manual box-drawing corrections like U+2502/U+251C) whose ink just
+        #    happens to sit inside [4..11].
         if args.manual_glyphs or args.nintendo_dir:
             g = png_glyph(cp)
             if g is not None:
                 grid, k_width = g
-                bb1 = ink_bbox(grid)
-                eaw_m = unicodedata.east_asian_width(chr(cp)) if cp > 0x7F else 'Na'
-                if bb1[0] >= 4 and bb1[2] <= 11 \
-                        and eaw_m not in ('W', 'F'):
-                    for r in range(CELL_H):
-                        row = grid[r]
-                        for c in range(8):
-                            put(idx, r, c, 0xF if row[4 + c] else 0x0)
-                    k_body += bytes([0, 8, 9])
-                else:
-                    place_full_grid(idx, grid)
-                    k_body += bytes([0, k_width, PITCH_X])
+                place_full_grid(idx, grid)
+                k_body += bytes([0, k_width, PITCH_X])
                 if args.manual_glyphs and os.path.exists(
                         os.path.join(args.manual_glyphs, '0x%04X.png' % cp)):
                     n_png_manual += 1
